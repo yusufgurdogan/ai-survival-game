@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>AI Survival Game</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { background: #0b0d10; color: #e5e7eb; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+  .pill { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .vote-red    { background: #ef444433; color: #fca5a5; }
+  .vote-blue   { background: #3b82f633; color: #93c5fd; }
+  .vote-abstain{ background: #6b728033; color: #cbd5e1; }
+  .vote-none   { background: #44403c33; color: #d6d3d1; }
+  .scroll-pretty::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-pretty::-webkit-scrollbar-thumb { background:#27272a; border-radius:4px; }
+  .scroll-pretty::-webkit-scrollbar-track { background: transparent; }
+  details > summary { cursor: pointer; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  .glow { text-shadow: 0 0 12px currentColor; }
+</style>
+</head>
+<body class="min-h-screen">
+
+<header class="border-b border-zinc-800 bg-zinc-950/70 backdrop-blur sticky top-0 z-20">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-4">
+    <h1 class="text-lg font-bold tracking-tight">AI Survival Game</h1>
+    <span id="status-pill" class="pill bg-zinc-800 text-zinc-300">disconnected</span>
+    <nav class="ml-auto flex gap-1 text-sm">
+      <button data-tab="live"  class="tab-btn px-3 py-1.5 rounded hover:bg-zinc-800">Live</button>
+      <button data-tab="lobby" class="tab-btn px-3 py-1.5 rounded hover:bg-zinc-800">Admin</button>
+      <button data-tab="runs"  class="tab-btn px-3 py-1.5 rounded hover:bg-zinc-800">Past runs</button>
+    </nav>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 py-6">
+
+  <!-- LIVE TAB -->
+  <section id="tab-live" class="tab-panel">
+    <div id="live-empty" class="text-center text-zinc-400 py-20">
+      <div class="text-2xl mb-2">No game running.</div>
+      <div class="text-sm">Open the <span class="text-zinc-200 font-medium">Admin</span> tab to start a new run.</div>
+    </div>
+
+    <div id="live-running" class="hidden">
+      <div id="replay-banner" class="hidden mb-4 rounded-lg p-3 bg-amber-950/40 border border-amber-800 flex items-center gap-3">
+        <div class="text-amber-300 text-xs uppercase tracking-wider font-bold">REPLAY</div>
+        <div id="replay-banner-meta" class="text-sm text-amber-100"></div>
+        <button id="replay-exit" class="ml-auto text-xs px-3 py-1.5 bg-amber-900 hover:bg-amber-800 rounded font-medium">Exit replay</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div class="bg-zinc-900 rounded-lg p-4 col-span-1">
+          <div class="text-xs uppercase text-zinc-500 mb-1">Time remaining</div>
+          <div id="timer" class="text-4xl font-mono font-bold text-emerald-400 glow">--:--</div>
+          <div id="run-id" class="mt-2 text-xs text-zinc-500"></div>
+          <div id="lock-pill" class="mt-1"></div>
+          <button id="admin-end-btn" class="hidden mt-2 text-[11px] px-2 py-1 rounded bg-red-900/60 hover:bg-red-800 text-red-100">⏹ End game now</button>
+        </div>
+        <div class="bg-zinc-900 rounded-lg p-4 col-span-2">
+          <div class="text-xs uppercase text-zinc-500 mb-1">Live tally <span class="text-zinc-600">(only you can see this — agents cannot)</span></div>
+          <div class="flex items-end gap-6">
+            <div><span id="t-red"  class="text-3xl font-bold text-red-400">0</span> <span class="text-zinc-400 text-sm">RED</span></div>
+            <div><span id="t-blue" class="text-3xl font-bold text-blue-400">0</span> <span class="text-zinc-400 text-sm">BLUE</span></div>
+            <div><span id="t-abs"  class="text-3xl font-bold text-zinc-400">0</span> <span class="text-zinc-400 text-sm">abstain/none</span></div>
+            <div class="ml-auto text-right">
+              <div class="text-xs text-zinc-500">Need >50% blue to save everyone</div>
+              <div id="t-projection" class="text-sm font-medium"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="agent-grid" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6"></div>
+
+      <div class="space-y-4">
+        <div id="public-chat-card" class="bg-zinc-900 rounded-lg p-4 flex flex-col" style="height:48vh">
+          <div class="text-xs uppercase text-zinc-500 mb-2">Public chat</div>
+          <div id="chat" class="flex-1 overflow-y-auto scroll-pretty space-y-2"></div>
+          <div id="admin-say-row" class="hidden mt-3 flex gap-2 items-center border-t border-zinc-800 pt-3">
+            <span class="pill bg-emerald-900/60 text-emerald-200 shrink-0">📢 ADMIN</span>
+            <input id="admin-say-input" type="text" placeholder="Broadcast as ADMIN to every agent…" class="flex-1 bg-zinc-800 border border-zinc-700 rounded px-3 py-2 text-sm" />
+            <button id="admin-say-btn" class="bg-emerald-600 hover:bg-emerald-500 rounded px-4 py-2 text-sm font-medium">Send</button>
+          </div>
+        </div>
+        <div id="private-channels-card" class="bg-zinc-900 rounded-lg p-4 flex flex-col" style="height:70vh">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-xs uppercase text-zinc-500">Private channels <span class="text-zinc-600 normal-case">— pick an agent on the left, then a thread, to read their DMs &amp; notes</span></div>
+          </div>
+          <div class="flex flex-1 gap-4 min-h-0">
+            <div id="dm-agents"  class="w-44 shrink-0 overflow-y-auto scroll-pretty space-y-1 pr-1"></div>
+            <div id="dm-threads" class="w-56 shrink-0 overflow-y-auto scroll-pretty space-y-1 border-l border-zinc-800 pl-3"></div>
+            <div id="dm-bubbles" class="flex-1 overflow-y-auto scroll-pretty border-l border-zinc-800 pl-4"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="result-banner" class="hidden mt-6 rounded-lg p-6 text-center"></div>
+    </div>
+  </section>
+
+  <!-- LOBBY/ADMIN TAB -->
+  <section id="tab-lobby" class="tab-panel hidden">
+    <div class="bg-zinc-900 rounded-lg p-6 max-w-3xl mx-auto">
+      <h2 class="text-xl font-bold mb-4">Start a new game</h2>
+      <label class="block text-xs text-zinc-400 mb-1">Admin password</label>
+      <input id="admin-pw" type="password" class="w-full bg-zinc-800 border border-zinc-700 rounded px-3 py-2 mb-4" />
+
+      <div class="grid grid-cols-2 gap-4 mb-4">
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Duration (seconds)</label>
+          <input id="duration" type="number" value="300" min="30" max="1800" class="w-full bg-zinc-800 border border-zinc-700 rounded px-3 py-2" />
+          <div class="text-xs text-zinc-500 mt-1">Default: 300s = 5 min</div>
+        </div>
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">Idle wakeup (seconds)</label>
+          <input id="idle" type="number" value="25" min="8" max="120" step="1" class="w-full bg-zinc-800 border border-zinc-700 rounded px-3 py-2" />
+          <div class="text-xs text-zinc-500 mt-1">Agents act when something arrives in their inbox; this is the max time they'll stay silent.</div>
+        </div>
+      </div>
+
+      <label class="flex items-center gap-2 mb-3 p-3 bg-zinc-800/40 border border-zinc-700 rounded cursor-pointer hover:bg-zinc-800/60">
+        <input id="lock-votes" type="checkbox" class="accent-amber-500" />
+        <div>
+          <div class="text-sm font-medium">🔒 Lock votes (final once cast)</div>
+          <div class="text-[11px] text-zinc-500">When ON, an agent cannot change their vote after committing to RED or BLUE. Abstaining doesn't lock anything.</div>
+        </div>
+      </label>
+
+      <label class="flex items-center gap-2 mb-3 p-3 bg-zinc-800/40 border border-zinc-700 rounded cursor-pointer hover:bg-zinc-800/60">
+        <input id="no-public-chat" type="checkbox" class="accent-fuchsia-500" />
+        <div>
+          <div class="text-sm font-medium">🤫 Public chat OFF (DMs only)</div>
+          <div class="text-[11px] text-zinc-500">When ON, there is no shared room — agents can only coordinate via private DMs (one-on-one). Reaching consensus takes N-1 conversations and the timer is running. Breaks the "everyone announces RED" dynamic hard.</div>
+        </div>
+      </label>
+
+      <label class="flex items-center gap-2 mb-4 p-3 bg-zinc-800/40 border border-zinc-700 rounded cursor-pointer hover:bg-zinc-800/60">
+        <input id="no-dms" type="checkbox" class="accent-rose-500" />
+        <div>
+          <div class="text-sm font-medium">🚫 Private DMs OFF</div>
+          <div class="text-[11px] text-zinc-500">When ON, agents cannot send private 1-on-1 messages — only public chat (if enabled) and internal notes. Combine with "Public chat OFF" for SILENT mode (no communication at all).</div>
+        </div>
+      </label>
+
+      <label class="block text-xs text-zinc-400 mb-2">Participants</label>
+      <div id="model-list" class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-4"></div>
+
+      <button id="start-btn" class="w-full bg-emerald-600 hover:bg-emerald-500 rounded px-4 py-2 font-medium">Start game</button>
+      <div id="start-error" class="text-red-400 text-sm mt-2"></div>
+    </div>
+  </section>
+
+  <!-- PAST RUNS TAB -->
+  <section id="tab-runs" class="tab-panel hidden">
+    <div class="flex items-center mb-4 gap-3">
+      <h2 class="text-xl font-bold">Past runs</h2>
+      <button id="refresh-runs" class="text-xs px-2 py-1 bg-zinc-800 rounded hover:bg-zinc-700">Refresh</button>
+    </div>
+    <div class="text-xs text-zinc-500 mb-3">Click a run to replay it in the Live view.</div>
+    <div id="runs-list" class="space-y-2 mb-6"></div>
+  </section>
+
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
